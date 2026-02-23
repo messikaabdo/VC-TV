@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>V-Stream Voice | Pro Edition</title>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@300;500;800&family=Tajawal:wght@400;700&display=swap" rel="stylesheet">
+    
+    <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+    
+    <style>
+        :root {
+            --primary: #00f2ff;
+            --accent: #7000ff;
+            --bg-dark: #050508;
+            --danger: #ff2d55;
+            --speaking: #00ff88;
+            --muted: #ff3b30;
+            --gold: #ffcf40;
+            --gold-glow: rgba(255, 207, 64, 0.8);
+        }
+
+        /* الاسم الذهبي المشع */
+        .gold-user {
+            color: var(--gold) !important;
+            text-shadow: 0 0 12px var(--gold-glow);
+            font-weight: bold;
+        }
+
+        /* علامة التوثيق */
+        .verify-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 16px;
+            height: 16px;
+            background: var(--gold);
+            border-radius: 50%;
+            margin-right: 8px;
+            vertical-align: middle;
+            box-shadow: 0 0 8px var(--gold-glow);
+        }
+        .verify-badge::after {
+            content: '';
+            width: 4px;
+            height: 8px;
+            border: solid #000;
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+            margin-top: -2px;
+        }
+
+        /* الإطار الذهبي المشع للصورة */
+        .gold-frame {
+            border: 4px solid var(--gold) !important;
+            box-shadow: 0 0 20px var(--gold-glow), inset 0 0 10px var(--gold-glow);
+            animation: gold-pulse 2s infinite alternate;
+        }
+
+        @keyframes gold-pulse {
+            from { filter: brightness(1) drop-shadow(0 0 5px var(--gold)); }
+            to { filter: brightness(1.3) drop-shadow(0 0 15px var(--gold)); }
+        }
+
+        /* التاج العائم */
+        .crown-icon {
+            position: absolute;
+            top: -25px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: var(--gold);
+            font-size: 1.8rem;
+            filter: drop-shadow(0 0 5px var(--gold));
+            z-index: 10;
+            animation: float 2s ease-in-out infinite;
+            display: none;
+        }
+        .is-vip .crown-icon { display: block; }
+
+        @keyframes float {
+            0%, 100% { transform: translateX(-50%) translateY(0); }
+            50% { transform: translateX(-50%) translateY(-10px); }
+        }
+
+        /* موجات الكلام الذهبية للموثقين */
+        .gold-speaking .wave {
+            border-color: var(--gold) !important;
+            box-shadow: 0 0 15px var(--gold-glow);
+        }
+
+        * { box-sizing: border-box; outline: none; }
+        body, html { 
+            margin: 0; padding: 0; height: 100%; width: 100%;
+            background: var(--bg-dark); color: #fff;
+            font-family: 'Tajawal', sans-serif; overflow: hidden;
+        }
+
+        #onboarding {
+            position: fixed; inset: 0; z-index: 5000;
+            background: radial-gradient(circle at center, #111, #000);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.02);
+            backdrop-filter: blur(20px); border: 1px solid rgba(255, 255, 255, 0.1);
+            padding: 40px; border-radius: 40px; width: 90%; max-width: 400px; text-align: center;
+        }
+        .profile-upload {
+            width: 110px; height: 110px; margin: 0 auto 25px;
+            border-radius: 35px; background: #111; border: 2px solid var(--primary);
+            cursor: pointer; overflow: hidden; display: flex; align-items: center; justify-content: center;
+        }
+        .profile-upload img { width: 100%; height: 100%; object-fit: cover; }
+        
+        .input-group input {
+            width: 100%; background: rgba(0,0,0,0.4); border: 1px solid #222;
+            padding: 15px; border-radius: 18px; color: white; margin-bottom: 12px;
+            text-align: center; font-size: 1rem;
+        }
+
+        .enter-btn {
+            width: 100%; padding: 16px; border: none; border-radius: 18px;
+            background: linear-gradient(45deg, var(--primary), var(--accent));
+            color: #000; font-weight: 800; cursor: pointer; transition: 0.3s;
+        }
+
+        #app-interface { display: grid; grid-template-rows: 1fr 1fr; height: 100vh; position: relative; }
+        .viewport { 
+            position: relative; overflow: hidden; background: #08080c; 
+            display: flex; align-items: center; justify-content: center;
+        }
+        
+        .wave-container {
+            position: relative; width: 180px; height: 180px;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .wave {
+            position: absolute; width: 100%; height: 100%;
+            border-radius: 50%; border: 2px solid var(--speaking);
+            opacity: 0; transform: scale(0.5);
+        }
+        .speaking .wave { animation: sonar 1.5s infinite; }
+        .wave:nth-child(2) { animation-delay: 0.5s; }
+
+        @keyframes sonar {
+            0% { transform: scale(0.8); opacity: 0.6; }
+            100% { transform: scale(1.8); opacity: 0; }
+        }
+
+        .user-avatar {
+            width: 140px; height: 140px; border-radius: 50%;
+            border: 4px solid #1a1a1a; object-fit: cover; z-index: 2;
+            transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .speaking .user-avatar:not(.gold-frame) { border-color: var(--speaking); box-shadow: 0 0 25px rgba(0,255,136,0.2); }
+        .is-muted .user-avatar:not(.gold-frame) { border-color: var(--danger); }
+
+        .mute-icon {
+            position: absolute; bottom: 10px; right: 10px;
+            background: var(--danger); color: white; width: 35px; height: 35px;
+            border-radius: 50%; display: none; align-items: center; justify-content: center;
+            z-index: 5; font-size: 0.9rem; border: 3px solid #08080c;
+        }
+        .is-muted .mute-icon { display: flex; }
+
+        .info-bar {
+            position: absolute; top: 15px; right: 15px; z-index: 10;
+            display: flex; align-items: center; gap: 8px;
+            background: rgba(0,0,0,0.6); padding: 6px 14px; border-radius: 12px;
+            backdrop-filter: blur(8px); font-size: 0.8rem;
+        }
+        
+        .call-timer {
+            position: absolute; top: 15px; left: 15px; z-index: 10;
+            background: rgba(255,255,255,0.05); padding: 6px 12px; border-radius: 12px;
+            font-family: monospace; color: var(--primary); font-weight: bold;
+        }
+
+        .master-controls {
+            position: absolute; bottom: 35px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 12px; z-index: 100; width: 90%; max-width: 380px;
+        }
+        
+        .icon-btn {
+            height: 60px; border-radius: 20px; border: none;
+            background: rgba(255,255,255,0.06); color: white; cursor: pointer;
+            transition: 0.3s; display: flex; align-items: center; justify-content: center;
+        }
+        .btn-skip { flex: 1; background: var(--primary); color: #000; font-weight: 800; gap: 8px; }
+        .btn-mic { width: 60px; }
+        .btn-mic.active-danger { background: var(--danger); }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="onboarding">
+        <div class="glass-panel">
+            <h1 style="font-family: 'Lexend'; font-weight: 800; margin-bottom: 5px;">V-VOICE</h1>
+            <p style="color: #666; font-size: 0.8rem; margin-bottom: 25px;">دردشة صوتية عالية الجودة</p>
+            
+            <label for="img-input" class="profile-upload" id="profile-preview">
+                <i class="fa-solid fa-user-plus" style="font-size: 1.8rem; color: #444;"></i>
+            </label>
+            <input type="file" id="img-input" class="hidden" accept="image/*">
+            
+            <div class="input-group">
+                <input type="text" id="nickname" placeholder="اكتب اسمك">
+                <input type="text" id="loc" placeholder="البلد">
+            </div>
+            
+            <button class="enter-btn" onclick="launchApp()">ابدأ الآن</button>
+        </div>
+    </div>
+
+    <div id="app-interface" class="hidden">
+        <div class="call-timer" id="timer">00:00</div>
+
+        <div class="viewport" id="partner-view">
+            <div class="info-bar">
+                <span id="partner-label">انتظار...</span>
+            </div>
+            
+            <div class="wave-container" id="p-container">
+                <i class="fa-solid fa-crown crown-icon"></i>
+                <div class="wave"></div>
+                <div class="wave"></div>
+                <img src="" id="partner-img" class="user-avatar" style="display:none;">
+                <div class="mute-icon"><i class="fa-solid fa-microphone-slash"></i></div>
+                <i id="partner-placeholder" class="fa-solid fa-ghost" style="font-size: 5rem; color: #111;"></i>
+            </div>
+            <audio id="remote-audio" autoplay></audio>
+        </div>
+
+        <div class="viewport" id="local-view">
+            <div class="info-bar" id="local-label">أنت</div>
+            <div class="wave-container" id="l-container">
+                <i class="fa-solid fa-crown crown-icon"></i>
+                <div class="wave"></div>
+                <div class="wave"></div>
+                <img src="" id="local-img-preview" class="user-avatar">
+                <div class="mute-icon"><i class="fa-solid fa-microphone-slash"></i></div>
+            </div>
+        </div>
+
+        <div class="master-controls">
+            <button class="icon-btn btn-skip" onclick="matchNext()">
+                <span>سحب للي بعده</span>
+                <i class="fa-solid fa-forward"></i>
+            </button>
+            <button class="icon-btn btn-mic" id="mic-toggle" onclick="toggleMic()">
+                <i class="fa-solid fa-microphone"></i>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDTZUcupu_HRXYwzxTCGV84kzwIk2XklSE",
+            databaseURL: "https://royal-chess-386ab-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "royal-chess-386ab",
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // منطق الهوية العشوائية أو المحفوظة
+        let currentStoredID = localStorage.getItem('v_id');
+        if (!currentStoredID) {
+            // توليد ايدي عشوائي للناس العادية
+            currentStoredID = Math.floor(100000 + Math.random() * 900000).toString();
+            localStorage.setItem('v_id', currentStoredID);
+        }
+
+        let userData = { 
+            name: localStorage.getItem('v_name') || '', 
+            loc: localStorage.getItem('v_loc') || '', 
+            img: localStorage.getItem('v_img') || '', 
+            v_id: currentStoredID, // سيتم استخدام 753932 إذا كان مخزناً مسبقاً بجهازك
+            isMuted: false 
+        };
+
+        window.onload = () => {
+            if(userData.name) document.getElementById('nickname').value = userData.name;
+            if(userData.loc) document.getElementById('loc').value = userData.loc;
+            if(userData.img) {
+                document.getElementById('profile-preview').innerHTML = `<img src="${userData.img}">`;
+                document.getElementById('local-img-preview').src = userData.img;
+            }
+        };
+
+        document.getElementById('img-input').onchange = (e) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                userData.img = reader.result;
+                localStorage.setItem('v_img', reader.result);
+                document.getElementById('profile-preview').innerHTML = `<img src="${reader.result}">`;
+                document.getElementById('local-img-preview').src = reader.result;
+            };
+            reader.readAsDataURL(e.target.files[0]);
+        };
+
+        function playRoyalTone() {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.type = 'triangle';
+            oscillator.frequency.setValueAtTime(440, audioCtx.currentTime); 
+            oscillator.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.5); 
+            gainNode.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.8);
+            oscillator.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            oscillator.start();
+            oscillator.stop(audioCtx.currentTime + 0.8);
+        }
+
+        async function launchApp() {
+            userData.name = document.getElementById('nickname').value;
+            userData.loc = document.getElementById('loc').value;
+            if(!userData.name || !userData.img) return alert("البيانات ناقصة!");
+
+            localStorage.setItem('v_name', userData.name);
+            localStorage.setItem('v_loc', userData.loc);
+
+            const localView = document.getElementById('local-view');
+            const localLabel = document.getElementById('local-label');
+            const localImg = document.getElementById('local-img-preview');
+
+            // التحقق إذا كان المستخدم هو صاحب الايدي الملكي
+            if(userData.v_id === "753932") {
+                localLabel.innerHTML = `<span class="gold-user">${userData.name}</span><span class="verify-badge"></span> | ${userData.v_id}`;
+                localImg.classList.add('gold-frame');
+                localView.classList.add('is-vip', 'gold-speaking');
+            } else {
+                localLabel.innerText = `${userData.name} | ${userData.v_id}`;
+            }
+
+            document.getElementById('onboarding').classList.add('hidden');
+            document.getElementById('app-interface').classList.remove('hidden');
+
+            try {
+                myStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                startNetworking();
+                monitorLocalVoice();
+            } catch (e) { alert("فشل الوصول للمايكروفون"); }
+        }
+
+        let peer, myId, myStream, activeCall, timerInt;
+        let seconds = 0;
+
+        function startNetworking() {
+            peer = new Peer();
+            peer.on('open', id => { myId = id; matchNext(); });
+            peer.on('call', call => {
+                call.answer(myStream);
+                setupIncomingCall(call);
+            });
+        }
+
+        function matchNext() {
+            if(activeCall) activeCall.close();
+            resetUI();
+            
+            const pool = db.ref('matchmaking_pool');
+            
+            pool.once('value', snap => {
+                const data = snap.val();
+                if(data) {
+                    const keys = Object.keys(data);
+                    // أولوية البحث عن الموثق أو أول شخص في القائمة
+                    let targetKey = keys.find(k => data[k].v_id === "753932" && data[k].id !== myId) || keys[0];
+                    let target = data[targetKey];
+
+                    if(target.id === myId) { setTimeout(matchNext, 800); return; }
+                    
+                    pool.child(targetKey).remove();
+                    const call = peer.call(target.id, myStream);
+                    updatePartnerInfo(target);
+                    setupIncomingCall(call);
+                } else {
+                    pool.push({ id: myId, ...userData }).onDisconnect().remove();
+                }
+            });
+        }
+
+        function setupIncomingCall(call) {
+            activeCall = call;
+            startTimer();
+            call.on('stream', s => {
+                document.getElementById('remote-audio').srcObject = s;
+                monitorPartnerVoice(s);
+            });
+            db.ref('status/' + call.peer).on('value', snap => {
+                const partnerView = document.getElementById('partner-view');
+                if(snap.val()?.isMuted) partnerView.classList.add('is-muted');
+                else partnerView.classList.remove('is-muted');
+            });
+        }
+
+        function updatePartnerInfo(target) {
+            const partnerView = document.getElementById('partner-view');
+            const partnerLabel = document.getElementById('partner-label');
+            const partnerImg = document.getElementById('partner-img');
+            
+            if(target.v_id === "753932") {
+                partnerLabel.innerHTML = `<span class="gold-user">${target.name}</span><span class="verify-badge"></span> | ${target.v_id}`;
+                partnerImg.classList.add('gold-frame');
+                partnerView.classList.add('is-vip', 'gold-speaking');
+                playRoyalTone();
+            } else {
+                partnerLabel.innerText = `${target.name} | ${target.v_id || '------'}`;
+                partnerImg.classList.remove('gold-frame');
+                partnerView.classList.remove('is-vip', 'gold-speaking');
+            }
+            
+            partnerImg.src = target.img;
+            partnerImg.style.display = 'block';
+            document.getElementById('partner-placeholder').style.display = 'none';
+        }
+
+        function monitorPartnerVoice(stream) {
+            const ctx = new AudioContext();
+            const src = ctx.createMediaStreamSource(stream);
+            const analyzer = ctx.createAnalyser();
+            src.connect(analyzer);
+            const data = new Uint8Array(analyzer.frequencyBinCount);
+            function loop() {
+                if(!activeCall) return;
+                analyzer.getByteFrequencyData(data);
+                let vol = data.reduce((a, b) => a + b) / data.length;
+                const view = document.getElementById('partner-view');
+                if(vol > 12) view.classList.add('speaking');
+                else view.classList.remove('speaking');
+                requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        function monitorLocalVoice() {
+            const ctx = new AudioContext();
+            const src = ctx.createMediaStreamSource(myStream);
+            const analyzer = ctx.createAnalyser();
+            src.connect(analyzer);
+            const data = new Uint8Array(analyzer.frequencyBinCount);
+            function loop() {
+                analyzer.getByteFrequencyData(data);
+                let vol = data.reduce((a, b) => a + b) / data.length;
+                const view = document.getElementById('local-view');
+                if(vol > 12 && !userData.isMuted) view.classList.add('speaking');
+                else view.classList.remove('speaking');
+                requestAnimationFrame(loop);
+            }
+            loop();
+        }
+
+        function toggleMic() {
+            userData.isMuted = !userData.isMuted;
+            myStream.getAudioTracks()[0].enabled = !userData.isMuted;
+            const btn = document.getElementById('mic-toggle');
+            btn.classList.toggle('active-danger', userData.isMuted);
+            btn.innerHTML = userData.isMuted ? '<i class="fa-solid fa-microphone-slash"></i>' : '<i class="fa-solid fa-microphone"></i>';
+            document.getElementById('local-view').classList.toggle('is-muted', userData.isMuted);
+            db.ref('status/' + myId).set({ isMuted: userData.isMuted });
+        }
+
+        function startTimer() {
+            clearInterval(timerInt);
+            seconds = 0;
+            timerInt = setInterval(() => {
+                seconds++;
+                let m = Math.floor(seconds / 60).toString().padStart(2, '0');
+                let s = (seconds % 60).toString().padStart(2, '0');
+                document.getElementById('timer').innerText = `${m}:${s}`;
+            }, 1000);
+        }
+
+        function resetUI() {
+            clearInterval(timerInt);
+            document.getElementById('timer').innerText = "00:00";
+            document.getElementById('partner-label').innerText = "جاري البحث...";
+            document.getElementById('partner-img').style.display = 'none';
+            document.getElementById('partner-placeholder').style.display = 'block';
+            document.getElementById('partner-view').className = 'viewport';
+        }
+    </script>
+</body>
+</html>
